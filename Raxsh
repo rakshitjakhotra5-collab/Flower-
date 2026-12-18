@@ -1,0 +1,191 @@
+!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>A Bouquet in Bloom</title>
+<style>
+  :root { --night:#090b12; --paper:#c9a77b; --ink:#f8eee2; --pink:#f6a9bd; }
+  * { box-sizing:border-box }
+  body {
+    margin:0; min-height:100vh; overflow:hidden; color:var(--ink);
+    background: radial-gradient(ellipse at 50% 45%, #252033 0%, #10111b 48%, #07080d 100%);
+    font-family: Georgia, "Times New Roman", serif;
+  }
+  .scene { min-height:100svh; display:grid; place-items:center; position:relative; isolation:isolate; }
+  .glow {
+    position:absolute; width:min(85vw,650px); aspect-ratio:1; border-radius:50%;
+    background:radial-gradient(circle, #b77b9a20, #7c699008 48%, transparent 70%);
+    filter:blur(8px); z-index:-1;
+  }
+  header { position:absolute; top:clamp(22px,5vh,48px); text-align:center; width:100%; padding:0 18px; }
+  h1 { font-weight:400; letter-spacing:.12em; font-size:clamp(22px,4vw,34px); margin:0 0 9px; }
+  header p { color:#c8b9c8; font:12px/1.5 system-ui,sans-serif; letter-spacing:.16em; text-transform:uppercase; margin:0; }
+  .bouquet-wrap { width:min(94vw,680px); height:min(72vh,680px); min-height:440px; position:relative; }
+  canvas { width:100%; height:100%; display:block; }
+  .controls {
+    position:absolute; bottom:clamp(22px,5vh,44px); display:flex; gap:12px; align-items:center;
+    flex-wrap:wrap; justify-content:center; padding:0 16px; width:100%;
+  }
+  button {
+    border:1px solid #e9c9d55a; background:#ffffff0c; color:#f9eaf0; border-radius:99px;
+    padding:12px 19px; font:13px system-ui,sans-serif; letter-spacing:.04em; cursor:pointer;
+    backdrop-filter:blur(10px); transition:.2s;
+  }
+  button:hover { background:#ffffff1b; transform:translateY(-2px); }
+  button:focus-visible { outline:2px solid #f6a9bd; outline-offset:4px; }
+  .hint { color:#a99aaa; font:11px system-ui,sans-serif; letter-spacing:.05em; }
+  .signature { position:absolute; bottom:10px; right:16px; color:#796d80; font:10px system-ui,sans-serif; }
+  @media (max-height:650px) { header {top:12px} .bouquet-wrap {height:66vh; min-height:350px} .controls {bottom:10px} }
+</style>
+</head>
+<body>
+<main class="scene">
+  <div class="glow"></div>
+  <header>
+    <h1>A Bouquet in Bloom</h1>
+    <p>A little garden, growing just for you</p>
+  </header>
+  <div class="bouquet-wrap"><canvas id="garden" aria-label="An animated bouquet slowly filling with tulips"></canvas></div>
+  <div class="controls">
+    <button id="grow">Grow the bouquet</button>
+    <button id="again">Start again</button>
+    <span class="hint" id="status" aria-live="polite">The first tulips are waking up…</span>
+  </div>
+  <div class="signature">made to bloom ✿</div>
+</main>
+<script>
+(() => {
+  const canvas = document.getElementById('garden');
+  const ctx = canvas.getContext('2d');
+  const status = document.getElementById('status');
+  const growBtn = document.getElementById('grow');
+  const againBtn = document.getElementById('again');
+  const TAU = Math.PI * 2;
+  let W=0,H=0,dpr=1, flowers=[], petals=[], start=performance.now(), growth=0, last=0;
+  const colors = [
+    ['#f7a9bf','#d96f96','#fff0e8'], ['#f4c0cf','#d77c9c','#fff4e9'],
+    ['#f6d1a1','#d99a70','#fff1d9'], ['#d9a9d6','#9e70ad','#f8e9f5'],
+    ['#f18f9e','#c95779','#ffe4df'], ['#f3e1a5','#cda75e','#fff5d9']
+  ];
+  function resize(){
+    const r=canvas.getBoundingClientRect(); dpr=Math.min(devicePixelRatio||1,2);
+    W=r.width; H=r.height; canvas.width=Math.round(W*dpr); canvas.height=Math.round(H*dpr);
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    makeFlowers(); draw();
+  }
+  function makeFlowers(){
+    flowers=[];
+    const n=13;
+    for(let i=0;i<n;i++){
+      const t=(i/(n-1))*2-1;
+      const x=W*.5 + t*W*.29 + Math.sin(i*7.3)*W*.018;
+      const y=H*.42 + Math.abs(t)*H*.12 + Math.cos(i*3.1)*H*.025;
+      const height=H*(.42 + (1-Math.abs(t))*.14 + Math.sin(i*5.4)*.035);
+      flowers.push({x,y,topY:y-height, height, lean:t*.16, scale:.78+((i*17)%7)/20,
+        delay:i*210, color:colors[i%colors.length], phase:i*1.7});
+    }
+    flowers.sort((a,b)=>a.topY-b.topY);
+  }
+  function line(x1,y1,x2,y2,width,color){
+    ctx.beginPath(); ctx.moveTo(x1,y1); ctx.quadraticCurveTo((x1+x2)/2+width*1.8,(y1+y2)/2,x2,y2);
+    ctx.strokeStyle=color; ctx.lineWidth=width; ctx.lineCap='round'; ctx.stroke();
+  }
+  function leaf(x,y,angle,len){
+    ctx.save(); ctx.translate(x,y); ctx.rotate(angle);
+    ctx.beginPath(); ctx.moveTo(0,0); ctx.quadraticCurveTo(len*.55,-len*.42,len,0);
+    ctx.quadraticCurveTo(len*.5,len*.28,0,0);
+    ctx.fillStyle='#4b795c'; ctx.fill();
+    ctx.beginPath(); ctx.moveTo(0,0); ctx.quadraticCurveTo(len*.48,-len*.05,len,0);
+    ctx.strokeStyle='#a2b78b'; ctx.globalAlpha=.55; ctx.lineWidth=1; ctx.stroke();
+    ctx.restore();
+  }
+  function tulip(f,p){
+    const {x,topY,y,height,lean,scale,color}=f;
+    const sway=Math.sin(performance.now()*.0008+f.phase)*3;
+    const stemX=x+lean*height+sway;
+    const stemEnd=topY+height*.18;
+    line(x,y,stemX,stemEnd,Math.max(2.2,W*.005),'#547d60');
+    leaf(x+height*.22*lean,y-height*.25,-.55, height*.23);
+    leaf(x+height*.38*lean,y-height*.52,Math.PI+.52,height*.25);
+    leaf(x+height*.15*lean,y-height*.68,-.45,height*.18);
+    const bx=stemX, by=topY+height*.13;
+    ctx.save(); ctx.translate(bx,by); ctx.scale(scale*p,scale*p);
+    // soft glow
+    const glow=ctx.createRadialGradient(0,-10,2,0,-10,45);
+    glow.addColorStop(0,color[0]+'55'); glow.addColorStop(1,color[0]+'00');
+    ctx.fillStyle=glow; ctx.beginPath(); ctx.arc(0,-10,45,0,TAU); ctx.fill();
+    // cup silhouette
+    ctx.beginPath();
+    ctx.moveTo(-25,8);
+    ctx.bezierCurveTo(-37,-18,-29,-43,-17,-38);
+    ctx.bezierCurveTo(-8,-35,-8,-16,0,-17);
+    ctx.bezierCurveTo(8,-17,8,-39,19,-38);
+    ctx.bezierCurveTo(34,-35,36,-10,25,8);
+    ctx.quadraticCurveTo(0,23,-25,8);
+    const grad=ctx.createLinearGradient(-24,-35,25,12);
+    grad.addColorStop(0,color[0]); grad.addColorStop(.55,color[1]); grad.addColorStop(1,color[0]);
+    ctx.fillStyle=grad; ctx.fill();
+    // petal folds
+    ctx.beginPath(); ctx.moveTo(-16,-31); ctx.quadraticCurveTo(-10,-8,-12,9);
+    ctx.strokeStyle=color[2]; ctx.globalAlpha=.65; ctx.lineWidth=3; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(16,-32); ctx.quadraticCurveTo(9,-8,12,9);
+    ctx.strokeStyle='#fff'; ctx.globalAlpha=.28; ctx.lineWidth=2; ctx.stroke();
+    ctx.restore();
+  }
+  function wrapper(){
+    const cx=W*.5, top=H*.61, bottom=H*.94, spread=W*.30;
+    ctx.save();
+    ctx.beginPath(); ctx.moveTo(cx-spread,top); ctx.quadraticCurveTo(cx-spread*.8,top+H*.18,cx,bottom);
+    ctx.quadraticCurveTo(cx+spread*.8,top+H*.18,cx+spread,top);
+    ctx.quadraticCurveTo(cx,top+H*.12,cx-spread,top);
+    const g=ctx.createLinearGradient(cx-spread,top,cx+spread,bottom);
+    g.addColorStop(0,'#b98e69'); g.addColorStop(.45,'#e0c39b'); g.addColorStop(1,'#927052');
+    ctx.fillStyle=g; ctx.fill(); ctx.strokeStyle='#f0d7b055'; ctx.lineWidth=2; ctx.stroke();
+    // folded paper facets
+    ctx.beginPath(); ctx.moveTo(cx-spread*.68,top+H*.05); ctx.quadraticCurveTo(cx-spread*.2,top+H*.25,cx,bottom-H*.03);
+    ctx.strokeStyle='#f2d7b066'; ctx.lineWidth=3; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx+spread*.68,top+H*.05); ctx.quadraticCurveTo(cx+spread*.2,top+H*.25,cx,bottom-H*.03);
+    ctx.strokeStyle='#6c503b66'; ctx.lineWidth=3; ctx.stroke();
+    // tied ribbon
+    const knotY=top+H*.22;
+    ctx.beginPath(); ctx.ellipse(cx-spread*.28,knotY+8,spread*.22,H*.065,-.28,0,TAU);
+    ctx.fillStyle='#c4a078'; ctx.fill(); ctx.strokeStyle='#e6cba8'; ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(cx+spread*.28,knotY+8,spread*.22,H*.065,.28,0,TAU);
+    ctx.fillStyle='#c4a078'; ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(cx,knotY,spread*.10,H*.045,0,0,TAU);
+    ctx.fillStyle='#d8b58a'; ctx.fill();
+    ctx.restore();
+  }
+  function floatingPetals(dt){
+    if(Math.random()<.045 && petals.length<28) petals.push({x:Math.random()*W,y:-10,v:18+Math.random()*35,a:Math.random()*TAU,r:3+Math.random()*4});
+    petals.forEach(p=>{p.y+=p.v*dt;p.x+=Math.sin(p.y*.02)*18*dt;p.a+=dt*1.8;});
+    petals=petals.filter(p=>p.y<H+20);
+    petals.forEach(p=>{ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.a);ctx.fillStyle='#e9a4bb';ctx.globalAlpha=.7;ctx.beginPath();ctx.ellipse(0,0,p.r,p.r*.55,0,0,TAU);ctx.fill();ctx.restore();});
+  }
+  function draw(now=performance.now()){
+    ctx.clearRect(0,0,W,H);
+    const elapsed=now-start;
+    const auto=Math.min(1,elapsed/12500);
+    growth=Math.max(growth,auto);
+    // bouquet stems and blossoms reveal one by one
+    flowers.forEach((f,i)=>{
+      const reveal=Math.max(0,Math.min(1,(elapsed-f.delay)/950));
+      const p=Math.min(1,reveal*1.18)*growth;
+      if(p>0) tulip(f,p);
+    });
+    wrapper();
+    const dt=Math.min(.04,(now-last)/1000||0); last=now;
+    floatingPetals(dt);
+    if(growth>=1) status.textContent='A whole bouquet, in full bloom ✿';
+    requestAnimationFrame(draw);
+  }
+  function restart(){start=performance.now();growth=0;petals=[];status.textContent='The first tulips are waking up…';}
+  growBtn.addEventListener('click',()=>{growth=1; flowers.forEach(f=>f.delay=0); start=performance.now()-13000;status.textContent='Blooming a little faster…';});
+  againBtn.addEventListener('click',restart);
+  window.addEventListener('resize',resize);
+  resize(); restart(); requestAnimationFrame(draw);
+})();
+</script>
+</body>
+</html>
